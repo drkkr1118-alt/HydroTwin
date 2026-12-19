@@ -1,0 +1,19 @@
+{
+  "name": "HydroTwin — Topraksız Tarım Dijital İkiz",
+  "short_name": "HydroTwin",
+  "description": "3D dijital ikiz, what-if simülasyonu, bitki inceleme ve ESP32 sensör platformu.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b100e",
+  "theme_color": "#10b981",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
