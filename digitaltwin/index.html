@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HydroTwin — 3D Topraksız Tarım Dijital İkiz</title>
+  <meta name="description" content="Topraksız tarım sistemleri için 3D incelenebilir dijital ikiz, what-if simülasyonu, detaylı bitki inceleme ve ESP32 sensör platformu.">
+  <meta name="theme-color" content="#10b981">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HydroTwin">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Üst Navigasyon -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <rect x="1" y="1" width="30" height="30" rx="9" fill="#10b981"/>
+              <path d="M16 23V12" stroke="#062118" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M16 16C11.5 16 9 13 9 9C13 9 16 11.5 16 16Z" fill="#062118"/>
+              <path d="M16 13.5C20 13.5 23 11 23 7.5C19 7.5 16 10 16 13.5Z" fill="#062118" opacity="0.85"/>
+            </svg>
+          </div>
+          <span class="brand-name">HydroTwin</span>
+        </div>
+
+        <nav class="nav-list" aria-label="Ana menü">
+          <button class="nav-item active" data-view="dashboard">
+            <span>Genel Bakış</span>
+            <span class="nav-pill" id="navAlertBadge" hidden>0</span>
+          </button>
+          <button class="nav-item" data-view="simulation"><span>What-If</span></button>
+          <button class="nav-item" data-view="plants"><span>Bitkiler</span></button>
+          <button class="nav-item" data-view="telemetry"><span>Grafikler</span></button>
+          <button class="nav-item" data-view="esp32">
+            <span>ESP32</span>
+            <span class="nav-dot" id="espNavDot" data-status="demo"></span>
+          </button>
+        </nav>
+
+        <div class="topbar-right">
+          <button class="conn-pill" data-go-view="esp32" title="ESP32 bağlantısını yönet">
+            <span class="status-dot pulse" id="connDot" data-status="demo"></span>
+            <span id="connModeLabel">Demo</span>
+          </button>
+          <span class="score-pill" id="headerHealthScore" title="Genel Sistem Sağlığı">--%</span>
+          <button class="icon-btn" id="themeToggle" aria-label="Tema değiştir" title="Tema değiştir">
+            <span id="themeIcon">☀️</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- İçerik Alanı -->
+    <main class="content">
+      <!-- ================= 1. GENEL BAKIŞ & 3D DİJİTAL İKİZ ================= -->
+      <section class="view active" id="view-dashboard">
+        <div class="section-head">
+          <div>
+            <h1 class="page-title" id="pageTitle">Genel Bakış</h1>
+            <p class="page-subtitle" id="pageSubtitle">3 Kanallı NFT Sistemi · 12 Bitki · Son veri: <span class="mono" id="headerLastUpdate">--:--:--</span></p>
+          </div>
+          <div class="mode-switch" role="group" aria-label="İkiz modu">
+            <button class="mode-btn active" id="modeLiveBtn" data-mode="live">Canlı</button>
+            <button class="mode-btn" id="modeSimBtn" data-mode="sim">What-If</button>
+          </div>
+        </div>
+
+        <!-- 3D Dijital İkiz (Hero Sahne) -->
+        <div class="card twin-hero-card">
+          <div class="twin-toolbar-row">
+            <div class="cam-presets" role="group" aria-label="Kamera açıları">
+              <button class="pill-btn active" data-cam-target="dash" data-cam-preset="iso">İzometrik</button>
+              <button class="pill-btn" data-cam-target="dash" data-cam-preset="front">Ön</button>
+              <button class="pill-btn" data-cam-target="dash" data-cam-preset="top">Üst</button>
+              <button class="pill-btn" data-cam-target="dash" data-cam-preset="side">Yan</button>
+              <button class="pill-btn" data-cam-target="dash" data-cam-preset="roots">Kökler</button>
+              <button class="pill-btn" id="dashAutoRotateBtn" title="Otomatik döndür">⟳ Döndür</button>
+            </div>
+            <div class="twin-toggles">
+              <div class="seg-mini" role="group" aria-label="Boyut seçimi">
+                <button class="seg-btn active" id="dashDim3DBtn" data-dim="3d">3D</button>
+                <button class="seg-btn" id="dashDim2DBtn" data-dim="2d">2D</button>
+              </div>
+              <label class="clean-check"><input type="checkbox" id="twinShowRoots" checked><span>Kök</span></label>
+              <label class="clean-check"><input type="checkbox" id="twinShowLabels" checked><span>Etiket</span></label>
+              <label class="clean-check"><input type="checkbox" id="twinAnimate" checked><span>Akış</span></label>
+            </div>
+          </div>
+
+          <div class="twin-stage twin-stage-hero">
+            <canvas id="dashboardTwinCanvas" aria-label="İnteraktif 3D topraksız tarım dijital ikiz sahnesi"></canvas>
+            <div class="twin-mode-banner" id="dashTwinBanner" hidden>
+              <span>What-If önizlemesi aktif</span>
+              <button class="pill-btn" id="dashExitSimBtn">Canlıya Dön</button>
+            </div>
+            <div class="twin-zoom-hud" id="dashZoomHud">
+              <button class="hud-btn" id="dashZoomInBtn" title="Yakınlaştır" aria-label="Yakınlaştır">+</button>
+              <button class="hud-btn" id="dashZoomOutBtn" title="Uzaklaştır" aria-label="Uzaklaştır">−</button>
+              <button class="hud-btn" id="dashCamResetBtn" title="Kamerayı sıfırla" aria-label="Kamerayı sıfırla">↺</button>
+            </div>
+            <div class="twin-tooltip" id="twinTooltip" hidden></div>
+          </div>
+
+          <div class="twin-footer-bar">
+            <div class="twin-legend">
+              <span><i class="leg-dot ok"></i> Sağlıklı</span>
+              <span><i class="leg-dot warn"></i> Dikkat</span>
+              <span><i class="leg-dot crit"></i> Kritik</span>
+            </div>
+            <span class="muted small" id="connMetaText">Canlı sensör simülasyonu aktif</span>
+          </div>
+        </div>
+
+        <!-- Sade KPI Şeridi (6 Temel Değer) -->
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <!-- Sade Alt İkili Panel -->
+        <div class="dash-split">
+          <div class="card">
+            <div class="card-header">
+              <div class="score-inline">
+                <div class="score-ring-wrap sm">
+                  <svg class="score-ring" viewBox="0 0 120 120">
+                    <circle class="ring-bg" cx="60" cy="60" r="50"/>
+                    <circle class="ring-fg" id="dashScoreRing" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="45"/>
+                  </svg>
+                  <div class="score-ring-text">
+                    <strong id="dashScoreVal">--</strong>
+                  </div>
+                </div>
+                <div>
+                  <h2 class="card-title">Sistem Sağlığı</h2>
+                  <p class="card-sub">
+                    Büyüme <strong class="mono" id="dashGrowthRate">--×</strong> ·
+                    Hasat <strong class="mono" id="dashDaysLeft">--g</strong> ·
+                    Verim <strong class="mono" id="dashEstYield">-- kg</strong> ·
+                    Enerji <strong class="mono" id="dashEnergy">-- kWh</strong>
+                  </p>
+                </div>
+              </div>
+              <span class="badge badge-ok" id="overallStateBadge">Optimal</span>
+            </div>
+            <div class="sub-scores" id="dashSubScores"></div>
+            <div class="alerts-list" id="dashboardAlerts" style="margin-top:14px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Bitki Yuvaları &amp; Trend</h2>
+                <p class="card-sub">Detay için bir bitki seçin</p>
+              </div>
+              <button class="btn btn-xs btn-ghost" data-go-view="plants">Tümü →</button>
+            </div>
+            <div class="slot-mini-grid" id="dashSlotGrid"></div>
+            <div class="chart-box chart-sm" style="margin-top:14px;">
+              <canvas id="dashMiniChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 2. WHAT-IF SİMÜLASYONU ================= -->
+      <section class="view" id="view-simulation">
+        <div class="sim-top-bar card">
+          <div class="presets-wrap">
+            <div class="preset-chips" id="presetChips"></div>
+          </div>
+          <div class="sim-actions">
+            <button class="btn btn-sm btn-ghost" id="simResetToLiveBtn">Sıfırla</button>
+            <button class="btn btn-sm btn-primary-outline" id="simAutoOptimizeBtn">Optimize Et</button>
+            <button class="btn btn-sm btn-primary" id="simSaveScenarioBtn">Kaydet</button>
+          </div>
+        </div>
+
+        <div class="sim-layout">
+          <div class="sim-left">
+            <div class="card twin-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">What-If 3D Önizleme</h2>
+                  <p class="card-sub">Ayarları değiştirdikçe bitkiler, kökler ve ışık anlık tepki verir.</p>
+                </div>
+                <div class="twin-toggles">
+                  <button class="pill-btn" data-cam-target="sim" data-cam-preset="iso">İzometrik</button>
+                  <button class="pill-btn" data-cam-target="sim" data-cam-preset="roots">Kökler</button>
+                  <div class="horizon-picker">
+                    <button class="chip-btn" data-horizon="7">7g</button>
+                    <button class="chip-btn active" data-horizon="14">14g</button>
+                    <button class="chip-btn" data-horizon="30">30g</button>
+                  </div>
+                </div>
+              </div>
+              <div class="twin-stage twin-stage-sim">
+                <canvas id="simTwinCanvas" aria-label="What-if 3D dijital ikiz önizlemesi"></canvas>
+                <div class="twin-tooltip" id="simTwinTooltip" hidden></div>
+              </div>
+            </div>
+
+            <div class="delta-grid" id="simDeltaGrid"></div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Büyüme Projeksiyonu</h2>
+                  <p class="card-sub" id="projChartSub">14 günlük ortalama bitki ağırlığı (g)</p>
+                </div>
+                <div class="chart-legend-inline">
+                  <span><i class="swatch base"></i> Canlı</span>
+                  <span><i class="swatch sim"></i> What-If</span>
+                </div>
+              </div>
+              <div class="chart-box chart-md">
+                <canvas id="simProjectionChart"></canvas>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Risk Analizi</h2>
+              </div>
+              <div class="risk-grid" id="simRiskGrid"></div>
+            </div>
+          </div>
+
+          <div class="sim-right card">
+            <div class="card-header">
+              <h2 class="card-title">Parametreler</h2>
+              <select id="simTargetSpecies" class="input input-sm"></select>
+            </div>
+
+            <div class="sim-group">
+              <h3 class="sim-group-title">Besin Solüsyonu</h3>
+              <div id="simSlidersNutrient"></div>
+            </div>
+            <div class="sim-group">
+              <h3 class="sim-group-title">İklim &amp; Hava</h3>
+              <div id="simSlidersClimate"></div>
+              <div class="derived-box" id="simDerivedVpd"></div>
+            </div>
+            <div class="sim-group">
+              <h3 class="sim-group-title">Işık</h3>
+              <div id="simSlidersLight"></div>
+              <div class="derived-box" id="simDerivedDli"></div>
+            </div>
+            <div class="sim-group">
+              <h3 class="sim-group-title">Pompa &amp; Oksijen</h3>
+              <div id="simSlidersSystem"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Kayıtlı Senaryolar</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="savedScenariosTable">
+              <thead>
+                <tr>
+                  <th>Senaryo</th>
+                  <th>pH / EC</th>
+                  <th>Su / Hava</th>
+                  <th>Nem / VPD</th>
+                  <th>PPFD / DLI</th>
+                  <th>Sağlık</th>
+                  <th>Büyüme</th>
+                  <th>Verim Farkı</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="savedScenariosBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 3. DETAYLI BİTKİ İNCELEME ================= -->
+      <section class="view" id="view-plants">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Bitki Seçimi</h2>
+              <p class="card-sub">3 NFT kanalı · 12 yuva</p>
+            </div>
+            <div class="filter-row">
+              <select id="plantFilterSpecies" class="input input-sm">
+                <option value="all">Tüm Türler</option>
+              </select>
+              <span class="badge badge-info" id="selectedPlantChip">Seçili: #1</span>
+            </div>
+          </div>
+          <div class="plant-rack-selector" id="plantRackSelector"></div>
+        </div>
+
+        <div class="plant-detail-grid">
+          <div class="card plant-anatomy-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="piTitle">Bitki #1 — Yağlı Marul</h2>
+                <p class="card-sub" id="piSubtitle">Kanal 1 · Yuva 1</p>
+              </div>
+              <span class="badge badge-ok" id="piHealthBadge">92 / 100</span>
+            </div>
+
+            <div class="anatomy-stage" id="plantAnatomyStage"></div>
+
+            <div class="organ-tabs" id="organTabs">
+              <button class="organ-tab active" data-organ="canopy">Yapraklar</button>
+              <button class="organ-tab" data-organ="stem">Gövde &amp; Stoma</button>
+              <button class="organ-tab" data-organ="roots">Kökler</button>
+              <button class="organ-tab" data-organ="nutrient">Besin Emilimi</button>
+            </div>
+
+            <div class="organ-diagnostic" id="organDiagnosticBox"></div>
+          </div>
+
+          <div class="plant-side-stack">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Fizyolojik Metrikler</h2>
+              </div>
+              <div class="pi-kpi-grid" id="piKpiGrid"></div>
+              <div class="stage-timeline" id="piStageTimeline"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Besin Elementi Erişilebilirliği</h2>
+              </div>
+              <div class="nutrient-bars" id="piNutrientBars"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Bitki Durumu &amp; Öneriler</h2>
+              </div>
+              <div class="alerts-list" id="piAlertsList"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Bitki Ayarları</h2>
+              </div>
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>Tür</span>
+                  <select id="piSpeciesSelect" class="input"></select>
+                </label>
+                <label class="field">
+                  <span>Dikim Yaşı (Gün)</span>
+                  <input id="piAgeInput" type="number" min="0" max="150" class="input">
+                </label>
+              </div>
+              <label class="field" style="margin-top:10px;">
+                <span>Gözlem Notu</span>
+                <textarea id="piNoteInput" rows="2" class="input" placeholder="Gözleminizi yazın..."></textarea>
+              </label>
+              <div class="btn-row" style="margin-top:12px;">
+                <button class="btn btn-sm btn-primary" id="piSaveBtn">Kaydet</button>
+                <button class="btn btn-sm btn-ghost" id="piHarvestResetBtn">Hasat &amp; Yeni Fide</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 4. CANLI GRAFİKLER ================= -->
+      <section class="view" id="view-telemetry">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Zaman Serisi</h2>
+              <p class="card-sub">Optimal bölge bantlı sensör grafikleri</p>
+            </div>
+            <div class="telemetry-controls">
+              <div class="chip-group" id="chartMetricTabs">
+                <button class="chip-btn active" data-metric="ph">pH</button>
+                <button class="chip-btn" data-metric="ec">EC</button>
+                <button class="chip-btn" data-metric="waterTemp">Su °C</button>
+                <button class="chip-btn" data-metric="airTemp">Hava °C</button>
+                <button class="chip-btn" data-metric="humidity">Nem %</button>
+                <button class="chip-btn" data-metric="ppfd">PPFD</button>
+                <button class="chip-btn" data-metric="co2">CO₂</button>
+                <button class="chip-btn" data-metric="do">DO</button>
+              </div>
+              <button class="btn btn-xs btn-primary-outline" id="exportCsvBtn">CSV</button>
+              <button class="btn btn-xs btn-ghost" id="clearHistoryBtn">Temizle</button>
+            </div>
+          </div>
+          <div class="chart-box chart-lg">
+            <canvas id="telemetryMainChart"></canvas>
+          </div>
+          <div class="stats-strip" id="telemetryStatsStrip"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Son Sensör Kayıtları</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table mono-table">
+              <thead>
+                <tr>
+                  <th>Zaman</th><th>Kaynak</th><th>pH</th><th>EC</th><th>Su °C</th><th>Hava °C</th><th>Nem</th><th>VPD</th><th>PPFD</th><th>CO₂</th><th>DO</th><th>Seviye</th>
+                </tr>
+              </thead>
+              <tbody id="telemetryTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 5. ESP32 BAĞLANTI ================= -->
+      <section class="view" id="view-esp32">
+        <div class="esp-status-banner card">
+          <div class="esp-status-left">
+            <span class="status-dot lg pulse" id="espBigDot" data-status="demo"></span>
+            <div>
+              <h2 id="espBigTitle">Demo Sensör Akışı Aktif</h2>
+              <p class="muted" id="espBigDesc">Gerçek ESP32 verisi bağlamak için aşağıdan bir yöntem seçin.</p>
+            </div>
+          </div>
+          <div class="esp-counters">
+            <div class="counter-box"><span>Paket</span><strong id="espPacketCount">0</strong></div>
+            <div class="counter-box"><span>Hata</span><strong id="espErrorCount">0</strong></div>
+            <div class="counter-box"><span>Kaynak</span><strong id="espLastSource">demo</strong></div>
+          </div>
+        </div>
+
+        <div class="esp-grid">
+          <div class="card">
+            <div class="method-tabs" id="espMethodTabs">
+              <button class="method-tab active" data-method="server">Wi-Fi API Sunucu</button>
+              <button class="method-tab" data-method="serial">USB (Web Serial)</button>
+              <button class="method-tab" data-method="pull">ESP32 IP / WS</button>
+              <button class="method-tab" data-method="demo">Demo / Manuel</button>
+            </div>
+
+            <div class="method-pane active" id="pane-server">
+              <p class="help-text"><code>baslat.bat</code> dosyasını çalıştırın. ESP32 doğrudan <code>POST /api/sensor</code> adresine JSON veri gönderir.</p>
+              <div class="form-grid-2">
+                <label class="field"><span>Sunucu Adresi</span><input id="espServerUrl" class="input mono" value="http://localhost:8080"></label>
+                <label class="field"><span>Okuma Aralığı (ms)</span><input id="espPollMs" type="number" min="500" max="60000" step="500" class="input mono" value="2000"></label>
+              </div>
+              <label class="field" style="margin-top:10px;"><span>Opsiyonel API Anahtarı</span><input id="espApiKey" class="input mono" placeholder="Boş bırakılabilir"></label>
+              <div class="btn-row" style="margin-top:12px;">
+                <button class="btn btn-primary" id="espConnectServerBtn">Bağlan</button>
+                <button class="btn btn-ghost" id="espTestServerBtn">Test Et</button>
+              </div>
+              <div class="callout" style="margin-top:12px;">
+                <strong>Örnek cURL:</strong>
+                <pre class="code-mini" id="curlSnippet"></pre>
+              </div>
+            </div>
+
+            <div class="method-pane" id="pane-serial">
+              <p class="help-text">ESP32'yi USB ile bağlayın ve Chrome/Edge üzerinden doğrudan JSON satırları okuyun.</p>
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>Baud Rate</span>
+                  <select id="espBaudRate" class="input mono">
+                    <option value="115200" selected>115200</option>
+                    <option value="9600">9600</option>
+                    <option value="57600">57600</option>
+                  </select>
+                </label>
+                <label class="field"><span>Destek</span><div class="input readonly-box" id="serialSupportText">Kontrol ediliyor...</div></label>
+              </div>
+              <div class="btn-row" style="margin-top:12px;">
+                <button class="btn btn-primary" id="espSerialConnectBtn">Port Seç</button>
+                <button class="btn btn-ghost" id="espSerialDisconnectBtn" disabled>Kes</button>
+              </div>
+            </div>
+
+            <div class="method-pane" id="pane-pull">
+              <p class="help-text">ESP32 üzerindeki HTTP JSON veya WebSocket adresini girin.</p>
+              <label class="field"><span>ESP32 URL</span><input id="espPullUrl" class="input mono" placeholder="http://192.168.1.45/data"></label>
+              <div class="btn-row" style="margin-top:12px;">
+                <button class="btn btn-primary" id="espConnectPullBtn">Bağlan</button>
+                <button class="btn btn-ghost" id="espDisconnectPullBtn">Durdur</button>
+              </div>
+            </div>
+
+            <div class="method-pane" id="pane-demo">
+              <div class="btn-row" style="margin-bottom:12px;">
+                <button class="btn btn-primary" id="espStartDemoBtn">Demo Başlat</button>
+                <button class="btn btn-ghost" id="espStopDemoBtn">Duraklat</button>
+              </div>
+              <label class="field"><span>Manuel JSON Testi</span><textarea id="manualJsonInput" rows="5" class="input mono"></textarea></label>
+              <div class="btn-row" style="margin-top:10px;">
+                <button class="btn btn-primary-outline" id="sendManualJsonBtn">Sisteme Gönder</button>
+                <button class="btn btn-ghost" id="fillRandomJsonBtn">Rastgele Değer</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Ham Paket Günlüğü</h2>
+              <button class="btn btn-xs btn-ghost" id="clearEspLogBtn">Temizle</button>
+            </div>
+            <div class="serial-console" id="espConsole"></div>
+            <div class="field-pills" style="margin-top:12px;">
+              <span><code>ph</code></span><span><code>ec</code> / <code>tds</code></span>
+              <span><code>waterTemp</code></span><span><code>airTemp</code></span>
+              <span><code>humidity</code></span><span><code>ppfd</code> / <code>lux</code></span>
+              <span><code>co2</code></span><span><code>do</code></span>
+              <span><code>waterLevel</code></span><span><code>flowRate</code></span><span><code>pumpOn</code></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Hazır ESP32 Kodu (.ino)</h2>
+              <p class="card-sub">Sensörlerinizi seçip doğrudan kopyalayın veya indirin.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary-outline" id="copyInoBtn">Kopyala</button>
+              <button class="btn btn-sm btn-primary" id="downloadInoBtn">İndir (.ino)</button>
+            </div>
+          </div>
+          <div class="codegen-grid">
+            <div class="codegen-options">
+              <div class="form-grid-2">
+                <label class="field"><span>Wi-Fi SSID</span><input id="cgSsid" class="input mono" value="WIFI_ADINIZ"></label>
+                <label class="field"><span>Wi-Fi Şifre</span><input id="cgPass" class="input mono" value="WIFI_SIFRENIZ"></label>
+              </div>
+              <div class="form-grid-2" style="margin-top:8px;">
+                <label class="field"><span>PC IP:Port</span><input id="cgHost" class="input mono" value="192.168.1.100:8080"></label>
+                <label class="field"><span>Aralık (sn)</span><input id="cgInterval" type="number" min="1" max="3600" class="input mono" value="5"></label>
+              </div>
+              <label class="field" style="margin-top:8px;">
+                <span>İletim Modu</span>
+                <select id="cgMode" class="input">
+                  <option value="wifi" selected>Wi-Fi HTTP POST</option>
+                  <option value="serial">USB Serial JSON</option>
+                  <option value="both">Wi-Fi + USB Serial</option>
+                </select>
+              </label>
+              <div class="sensor-checks" id="cgSensorChecks" style="margin-top:10px;">
+                <label><input type="checkbox" value="dht22" checked> DHT22</label>
+                <label><input type="checkbox" value="ds18b20" checked> DS18B20</label>
+                <label><input type="checkbox" value="ph" checked> pH Probu</label>
+                <label><input type="checkbox" value="ec" checked> EC / TDS</label>
+                <label><input type="checkbox" value="bh1750" checked> BH1750</label>
+                <label><input type="checkbox" value="ultrasonic" checked> HC-SR04</label>
+                <label><input type="checkbox" value="co2"> CO₂ Sensörü</label>
+                <label><input type="checkbox" value="relay" checked> Röle Pin</label>
+              </div>
+            </div>
+            <pre class="code-full" id="generatedInoCode"></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/twin.js"></script>
+  <script src="js/twin3d.js"></script>
+  <script src="js/plant-inspector.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/esp32.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
